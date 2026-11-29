@@ -243,6 +243,7 @@ namespace Bitrix\Main\Entity {
             return new class {
                 private array $filter = [];
                 private int $ttl = 0;
+                private ?int $limit = null;
 
                 public function setFilter(array $filter): self
                 {
@@ -263,19 +264,41 @@ namespace Bitrix\Main\Entity {
                     return $this;
                 }
 
+                public function setLimit(int $limit): self
+                {
+                    $this->limit = $limit;
+
+                    return $this;
+                }
+
                 public function fetchAll(): array
                 {
                     DataManager::$queries[] = ['filter' => $this->filter, 'ttl' => $this->ttl];
+                    $rows = array_values(array_filter(
+                        DataManager::$rows,
+                        fn(array $row): bool => $this->matches($row, $this->filter)
+                    ));
 
-                    return array_values(array_filter(DataManager::$rows, function (array $row): bool {
-                        foreach ($this->filter as $field => $value) {
-                            if ($row[$field] !== $value) {
-                                return false;
-                            }
+                    return array_slice($rows, 0, $this->limit);
+                }
+
+                private function matches(array $row, array $filter): bool
+                {
+                    $useOr = ($filter['LOGIC'] ?? null) === 'OR';
+                    unset($filter['LOGIC']);
+
+                    foreach ($filter as $field => $value) {
+                        $match = match (true) {
+                            is_int($field) => $this->matches($row, $value),
+                            str_starts_with($field, '!=') => $row[substr($field, 2)] !== $value,
+                            default => $row[ltrim($field, '=')] === $value,
+                        };
+                        if ($match === $useOr) {
+                            return $useOr;
                         }
+                    }
 
-                        return true;
-                    }));
+                    return ! $useOr;
                 }
 
                 public function fetch(): array|false
@@ -288,11 +311,13 @@ namespace Bitrix\Main\Entity {
 }
 
 namespace Claramente\Options\Entity {
+    use Bitrix\Main\Entity\DataManager;
     use Claramente\Options\Structures\Entity\OptionEntityStructure;
     use Claramente\Options\Structures\Entity\TabEntityStructure;
 
     use function fakeResult;
     use function fixture;
+    use function realOptionsTable;
 
     /**
      * Таблица опций в памяти
@@ -341,6 +366,29 @@ namespace Claramente\Options\Entity {
             }
 
             return null;
+        }
+
+        public static function hasCodeConflict(string $code, ?string $siteId, ?int $excludeId): bool
+        {
+            $previousRows = DataManager::$rows;
+            DataManager::$rows = array_map(
+                static fn(OptionEntityStructure $option): array => [
+                    'ID' => $option->id,
+                    'CODE' => $option->code,
+                    'SITE_ID' => $option->siteId,
+                ],
+                self::$options
+            );
+
+            try {
+                return realOptionsTable()::hasCodeConflict(
+                    $code,
+                    $siteId,
+                    $excludeId
+                );
+            } finally {
+                DataManager::$rows = $previousRows;
+            }
         }
 
         public static function getByTabId(int $tabId, ?string $siteId = null): array

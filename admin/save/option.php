@@ -30,19 +30,22 @@ if ($request->get('ID')) {
 // Редактирование опции
 $isNewOption = $currentOption === null;
 
-// «Не выбрано» в списке сайтов приходит пустой строкой, а в базе опция для всех сайтов хранится с SITE_ID = NULL
 $optionCode = trim((string)($option['code'] ?? ''));
 $optionSiteId = ! empty($option['site_id']) ? (string)$option['site_id'] : null;
+// В общих опциях SITE_ID может храниться как NULL или пустая строка.
+$siteChanged = $isNewOption || (string)$optionSiteId !== (string)$currentOption->siteId;
 if ($optionCode === '') {
     CAdminMessage::ShowMessage('Ошибка. Не указан код параметра');
     return;
 }
 
 // При смене кода или сайта нужно убедиться, что такой пары код + сайт нет
-$codeOrSiteChanged = $isNewOption
-    || $optionCode !== $currentOption->code
-    || $optionSiteId !== $currentOption->siteId;
-if ($codeOrSiteChanged && ClaramenteOptionsTable::getByCode($optionCode, $optionSiteId)) {
+$codeOrSiteChanged = $siteChanged || $optionCode !== $currentOption->code;
+if ($codeOrSiteChanged && ClaramenteOptionsTable::hasCodeConflict(
+    $optionCode,
+    $optionSiteId,
+    $currentOption?->id
+)) {
     CAdminMessage::ShowMessage(sprintf('Ошибка. Код опции %s уже существует', $optionCode));
     return;
 }
@@ -79,7 +82,7 @@ $data = [
     'NAME' => $option['name'] ?? 'Без имени',
     'CODE' => $optionCode,
     'TYPE' => $option['type'],
-    'SITE_ID' => $optionSiteId,
+    'SITE_ID' => $siteChanged ? $optionSiteId : $currentOption->siteId,
     'SORT' => $option['sort'] ?? 100,
     'TAB_ID' => isset($option['tab_id']) && intval($option['tab_id']) > 0 ? $option['tab_id'] : null,
     'IS_ADMIN_ONLY' => isset($option['is_admin_only']) && $option['is_admin_only'] === 'Y',
