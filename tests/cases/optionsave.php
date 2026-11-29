@@ -57,6 +57,47 @@ test('option save: сохранение без смены кода и сайта
     assertSame(null, ClaramenteOptionsTable::$options[1]->siteId, 'пустой сайт хранится как NULL');
 });
 
+test('option save: подсказка общей опции сохраняет ID, значение и исходный SITE_ID', function (): void {
+    foreach ([null, ''] as $siteId) {
+        optionsForSites();
+        ClaramenteOptionsTable::$options[1]->siteId = $siteId;
+
+        $errors = saveOption([
+            'code' => 'phone',
+            'site_id' => '',
+            'hint' => 'Укажите код города',
+            'single_value_for_all_lang' => 'Y',
+        ], 1);
+
+        assertSame([], $errors);
+        assertSame([1, 2], array_keys(ClaramenteOptionsTable::$options));
+        $saved = ClaramenteOptionsTable::$options[1];
+        assertSame(1, $saved->id);
+        assertSame('Укажите код города', $saved->getHint());
+        assertSame('для всех', $saved->value);
+        assertSame($siteId, $saved->siteId);
+    }
+});
+
+test('option save: пустой SITE_ID блокирует создание дубля, смену сайта и смену кода', function (): void {
+    optionsForSites();
+    ClaramenteOptionsTable::$options[1]->siteId = '';
+    $other = fixture();
+    $other->id = 3;
+    ClaramenteOptionsTable::$options[3] = $other;
+
+    $duplicate = ['Ошибка. Код опции phone уже существует'];
+    assertSame($duplicate, saveOption(['code' => 'phone', 'site_id' => '']));
+    assertSame($duplicate, saveOption(['code' => 'phone', 'site_id' => ''], 2));
+    assertSame($duplicate, saveOption(['code' => 'phone', 'site_id' => ''], 3));
+    assertSame([1, 2, 3], array_keys(ClaramenteOptionsTable::$options));
+    assertSame('s1', ClaramenteOptionsTable::$options[2]->siteId);
+    assertSame('sample', ClaramenteOptionsTable::$options[3]->code);
+
+    assertSame([], saveOption(['code' => 'phone', 'site_id' => 's2']));
+    assertSame('s2', ClaramenteOptionsTable::$options[4]->siteId);
+});
+
 test('option save: код без пробелов по краям и не пустой', function (): void {
     optionsForSites();
     assertSame(['Ошибка. Код опции phone уже существует'], saveOption(['code' => ' phone ', 'site_id' => '']), 'пробелы не обходят проверку');

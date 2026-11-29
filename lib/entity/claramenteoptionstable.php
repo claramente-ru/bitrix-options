@@ -177,6 +177,39 @@ final class ClaramenteOptionsTable extends DataManager
     }
 
     /**
+     * Проверяет, занят ли код в указанной области сайта.
+     * Для общих опций NULL и пустая строка образуют одну область.
+     * При редактировании исключает текущую запись и читает данные без кеша.
+     */
+    public static function hasCodeConflict(string $code, ?string $siteId, ?int $excludeId): bool
+    {
+        $filter = [
+            '=CODE' => $code,
+        ];
+        if ($siteId === null || $siteId === '') {
+            $filter[] = [
+                'LOGIC' => 'OR',
+                '=SITE_ID' => null,
+                [
+                    '=SITE_ID' => '',
+                ],
+            ];
+        } else {
+            $filter['=SITE_ID'] = $siteId;
+        }
+
+        if ($excludeId !== null) {
+            $filter['!=ID'] = $excludeId;
+        }
+
+        return self::query()
+            ->setSelect(['ID'])
+            ->setFilter($filter)
+            ->setLimit(1)
+            ->fetch() !== false;
+    }
+
+    /**
      * Получить опцию по id
      * @param int $id
      * @param int|null $cacheTtl Кэширование данных
