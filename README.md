@@ -18,12 +18,12 @@
     }
   },
   "require": {
-    "claramente/claramente.options": "^2.0"
+    "claramente/claramente.options": "^2.1.1"
   }
 }
 ```
 
-1. Запустить `composer require claramente/claramente.options`
+1. Запустить `composer require "claramente/claramente.options:^2.1.1"`
 
 2. В административном разделе установить модуль **claramente.options** _(/bitrix/admin/partner_modules.php?lang=ru)_
 
